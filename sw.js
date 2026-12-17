@@ -19,3 +19,28 @@ self.addEventListener('fetch', function (e) {
     return res;
   }).catch(function () { return caches.match(req, { ignoreSearch: true }); }));
 });
+
+// Reminders (تنبيهات): the server sends {t: title, b: body, u: url, g: tag, l: 'ar'|'en'}; the phone shows it.
+// A tap opens the punch screen (employee) or the live board (manager, u = './#tab=board').
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { t: e.data ? e.data.text() : '' }; }
+  var en = d.l === 'en';
+  var opts = { body: d.b || '', data: { u: d.u || './' }, icon: 'icon-192.png', lang: en ? 'en' : 'ar', dir: en ? 'ltr' : 'rtl' };
+  if (d.g) { opts.tag = d.g; opts.renotify = true; }
+  e.waitUntil(self.registration.showNotification(d.t || (en ? 'Attendance' : 'حضور الموسى'), opts));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = new URL((e.notification.data && e.notification.data.u) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) {
+        c.postMessage({ type: 'att-notify-open', url: url });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow ? self.clients.openWindow(url) : null;
+  }));
+});
